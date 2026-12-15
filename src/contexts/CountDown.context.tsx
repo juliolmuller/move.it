@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { useChallengeContext } from '~/hooks';
 
@@ -16,8 +16,6 @@ export interface CountDownProviderProps {
 
 const POMODORO_CYCLE_SECONDS = Number(process.env.NEXT_PUBLIC_POMODORO_CYCLE_SECONDS);
 
-let countDownTimeout: NodeJS.Timeout;
-
 export const CountDownContext = createContext({} as CountDownContextInterface);
 
 export function CountDownProvider({ children }: CountDownProviderProps): ReactNode {
@@ -27,30 +25,40 @@ export function CountDownProvider({ children }: CountDownProviderProps): ReactNo
   const [isActive, setIsActive] = useState(false);
   const [time, setTime] = useState(POMODORO_CYCLE_SECONDS);
 
+  // Keep the latest callback without restarting the timer when it changes identity
+  const launchChallengeRef = useRef(launchChallenge);
+
+  useEffect(() => {
+    launchChallengeRef.current = launchChallenge;
+  }, [launchChallenge]);
+
   function startCountDown(): void {
     setIsActive(true);
   }
 
   function resetCountDown(): void {
-    clearTimeout(countDownTimeout);
     setTime(POMODORO_CYCLE_SECONDS);
     setIsActive(false);
     setIsOver(false);
   }
 
   useEffect(() => {
-    if (isActive) {
-      if (time > 0) {
-        countDownTimeout = setTimeout(() => {
-          setTime(time - 1);
-        }, 1000);
-      } else if (time === 0) {
-        launchChallenge();
-        setIsActive(true);
-        setIsOver(true);
-      }
+    if (!isActive) {
+      return;
     }
-  }, [isActive, time, launchChallenge]);
+
+    if (time > 0) {
+      const countDownTimeout = setTimeout(() => {
+        setTime(time - 1);
+      }, 1000);
+
+      return () => clearTimeout(countDownTimeout);
+    }
+
+    launchChallengeRef.current();
+    setIsActive(false);
+    setIsOver(true);
+  }, [isActive, time]);
 
   return (
     <CountDownContext.Provider
